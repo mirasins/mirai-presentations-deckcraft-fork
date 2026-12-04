@@ -1085,9 +1085,16 @@ fn accent_text(t: &Tokens) -> Color32 {
 }
 
 /// Review a proposal beside its first target without changing the slide until Apply is pressed.
-pub(crate) fn show_inline(app: &mut SlideApp, ui: &Ui, xf: crate::canvas::Xf, available: egui::Rect, t: &Tokens) {
+pub(crate) fn show_inline(
+    app: &mut SlideApp,
+    ui: &Ui,
+    to_screen: impl Fn(deckcraft_geom::Point) -> egui::Pos2,
+    scale: f32,
+    available: egui::Rect,
+    t: &Tokens,
+) {
     let Some(doc) = app.session.active() else { return };
-    if doc.selection.target != deckcraft_engine::Target::Slides || !xf.scale.is_finite() || xf.scale <= 0.0 {
+    if doc.selection.target != deckcraft_engine::Target::Slides || !scale.is_finite() || scale <= 0.0 {
         return;
     }
     let Some(proposal) =
@@ -1116,7 +1123,7 @@ pub(crate) fn show_inline(app: &mut SlideApp, ui: &Ui, xf: crate::canvas::Xf, av
         deckcraft_geom::Point::new(transform.w, transform.h),
         deckcraft_geom::Point::new(0.0, transform.h),
     ];
-    let points = corners.map(|p| xf.to_screen(affine * p));
+    let points = corners.map(|p| to_screen(affine * p));
     if points.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) || available.width() < 120.0 || available.height() < 80.0 {
         return;
     }
@@ -1209,7 +1216,7 @@ mod slide_consent_tests {
 
     #[test]
     fn document_edit_invalidates_notice_without_selection_change() {
-        let mut app = SlideApp::new(deckcraft_engine::Session::with_new(), crate::Services::default());
+        let mut app = crate::test_harness::app_with(deckcraft_engine::Session::with_new());
         let before = armed_now(&app).unwrap();
         app.session.execute("design.background", &json!({"color":"#123456"})).unwrap();
         let after = armed_now(&app).unwrap();
@@ -1220,7 +1227,7 @@ mod slide_consent_tests {
     fn changing_selection_clears_consent_on_same_slide() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         let ctx = egui::Context::default();
         logic(&mut app, &ctx);
         app.assistant.armed = armed_now(&app);
@@ -1234,7 +1241,7 @@ mod slide_consent_tests {
         use egui_kittest::kittest::Queryable;
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
         let original = context["targets"][0]["original"].as_str().unwrap().to_owned();
         let shape = context["targets"][0]["shape"].as_u64().unwrap() as u32;
@@ -1264,7 +1271,7 @@ mod slide_consent_tests {
     fn edited_proposal_applies_to_slide_and_undo_restores_text() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
         let original = context["targets"][0]["original"].as_str().unwrap().to_owned();
         let shape = context["targets"][0]["shape"].as_u64().unwrap() as u32;
@@ -1286,7 +1293,7 @@ mod slide_consent_tests {
     fn changing_slide_clears_consent_and_cancels_pending_without_erasing_history() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         app.ui.pane = Some(PANE.into());
         let ctx = egui::Context::default();
         logic(&mut app, &ctx);
@@ -1314,7 +1321,7 @@ mod slide_consent_tests {
     fn app_with_rect() -> (SlideApp, u32) {
         let mut session = deckcraft_engine::Session::with_new();
         let id = session.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 20, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-        (SlideApp::new(session, crate::Services::default()), u32::try_from(id).unwrap())
+        (crate::test_harness::app_with(session), u32::try_from(id).unwrap())
     }
 
     /// A proposal with one fill of geometry entry 0, made from the slide's current snapshots.

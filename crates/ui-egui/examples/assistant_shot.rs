@@ -5,17 +5,46 @@
 //! cargo run -p deckcraft-ui-egui --example assistant_shot -- /tmp/opencode/assistant.png
 //! ```
 
+use std::sync::Arc;
+
 use deckcraft_assistant::{DeckOperation, DeckProposal, Response, Suggestion, TextStyle};
 use deckcraft_engine::Session;
-use deckcraft_ui_egui::{Services, SlideApp, assistant};
+use deckcraft_ui_egui::{SlideApp, assistant};
 use egui::vec2;
 use serde_json::json;
+
+fn open_app(session: Session) -> Result<SlideApp, String> {
+    let ctx = egui::Context::default();
+    let host = craft::host::Host::builder(craft::host::AppInfo {
+        id: "deckcraft",
+        name: deckcraft_ui_egui::flavor::app_name(),
+        version: deckcraft_ui_egui::flavor::version(),
+    })
+    .files(Arc::new(craft::host::ScriptedFiles::new()))
+    .build();
+    let clipboard = craft::platform::clipboard::Clipboard::new(craft::platform::clipboard::MemoryClipboard::default());
+    let platform = deckcraft_ui_egui::Platform {
+        install: craft::ui::runtime::InstallSpec::new(Default::default(), Arc::new(craft::window::system::SystemWindows))
+            .app_id("deckcraft")
+            .clipboard(clipboard),
+        host,
+        settings: craft::settings::Location::Memory,
+        intake: None,
+        audio_out: None,
+        control: None,
+        frame: craft::window::policy::Frame::Native,
+        at_exit: None,
+    };
+    let mut app = SlideApp::new(&ctx, platform).map_err(|error| error.to_string())?;
+    app.session = session;
+    Ok(app)
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(1).unwrap_or_else(|| "assistant_pane.png".to_owned());
     let mut session = Session::with_new();
     deckcraft_engine::sample::open_sample(&mut session).map_err(|e| e.to_string())?;
-    let mut app = SlideApp::new(session, Services::default());
+    let mut app = open_app(session)?;
     app.run("ui.assistant", json!({"value": true}))?;
     app.run("ui.assistant.newConversation", json!({}))?;
 

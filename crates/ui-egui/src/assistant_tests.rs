@@ -8,12 +8,12 @@ use deckcraft_assistant::{Response, Suggestion};
 use deckcraft_engine::Session;
 use serde_json::{Value, json};
 
-use crate::{Services, SlideApp, UI_COMMANDS, assistant};
+use crate::{SlideApp, assistant};
 
 fn app() -> SlideApp {
     let mut s = Session::with_new();
     deckcraft_engine::sample::open_sample(&mut s).unwrap();
-    SlideApp::new(s, Services::default())
+    crate::test_harness::app_with(s)
 }
 
 /// A snapshot shaped like `assistant.context`, with the given original texts.
@@ -33,7 +33,7 @@ fn busy(app: &mut SlideApp) -> bool {
 #[test]
 fn the_assistant_commands_are_listed_for_the_palette_and_the_control_channel() {
     for id in ["ui.assistant", "ui.assistant.request", "ui.assistant.cancel", "ui.assistant.status", "ui.assistant.newConversation"] {
-        assert!(UI_COMMANDS.iter().any(|c| c.0 == id), "{id} is not in UI_COMMANDS");
+        assert!(crate::app::catalog::UI_COMMANDS.iter().any(|c| c.id == id), "{id} is not in UI_COMMANDS");
     }
 }
 
@@ -143,7 +143,7 @@ fn presentation_proposal_applies_changes_across_slides() {
     session.execute("insert.textBox", &json!({"rect":[10,10,200,40],"text":"First"})).unwrap();
     session.execute("slide.new", &json!({"layout":"blank"})).unwrap();
     session.execute("insert.textBox", &json!({"rect":[10,10,200,40],"text":"Second"})).unwrap();
-    let mut app = SlideApp::new(session, Services::default());
+    let mut app = crate::test_harness::app_with(session);
     let context = app.session.execute("assistant.presentationContext", &json!({})).unwrap();
     let targets = context["targets"].as_array().unwrap();
     let first = targets.iter().position(|t| t["original"] == "First").unwrap();

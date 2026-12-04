@@ -161,7 +161,7 @@ impl Server {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "deckcraft", "title": "DeckCraft", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": deckcraft_engine::links::GITHUB},
+                    "serverInfo": {"name": "deckcraft", "title": "Mirai Presentations", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": deckcraft_engine::links::GITHUB},
                     "instructions": format!(
                         "{INSTRUCTIONS} Backend: {}. Community: {}, issues: {}, source: {}. Based on DeckCraft by Storytold (upstream: {}). The `app.links` command returns these links.",
                         self.backend.describe(),

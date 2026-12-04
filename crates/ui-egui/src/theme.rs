@@ -133,7 +133,7 @@ impl Tokens {
             text: Color32::from_rgb(0xEE, 0xEE, 0xEE),
             text_dim: Color32::from_rgb(0xBB, 0xBB, 0xBB),
             text_faint: Color32::from_rgb(0x88, 0x88, 0x88),
-            border: Color32::from_rgb(0x4A, 0x4A, 0x4A),
+            border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
             separator: Color32::from_rgb(0x48, 0x48, 0x48),
             hover: Color32::from_rgb(0x40, 0x40, 0x40),
             pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
@@ -141,7 +141,7 @@ impl Tokens {
             accent: Color32::from_rgb(0xF2, 0x6B, 0x1D),
             accent_text: Color32::WHITE,
             contextual: Color32::from_rgb(0xF5, 0x8A, 0x4B),
-            selection: Color32::from_rgb(0xAA, 0xAA, 0xAA),
+            selection: Color32::from_rgb(0xF2, 0x6B, 0x1D),
             handle_fill: Color32::WHITE,
             handle_stroke: Color32::from_rgb(0x6E, 0x6E, 0x6E),
             guide: Color32::from_rgb(0xF2, 0x8A, 0x4B),
@@ -382,6 +382,64 @@ pub fn font(size: f32) -> egui::FontId {
 
 pub fn to_color32(c: deckcraft_color::Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
+
+/// DeckCraft's overrides of the suite's size sets (`sizes.json`): its interface type scale, title and status bar heights, surface rounding, File page column and the slide's fit margin (0.19's 28 points). One
+/// shared value, so every root that carries it keeps one identity for the token cache.
+pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
+    static SIZES: std::sync::LazyLock<std::sync::Arc<craft::theme::AppSizes>> =
+        std::sync::LazyLock::new(|| std::sync::Arc::new(craft::theme::AppSizes::parse_or_default(include_bytes!("sizes.json"))));
+    SIZES.clone()
+}
+
+/// The app's root values before the frame's own: [`RootEnv`](craft::ui::runtime::env::RootEnv) with DeckCraft's sizes,
+/// and number fields that write their number and unit as one run at their start, to two decimals ("1.39″", "0.75 pt")
+/// and whole percents, as the old app's fields did. Value menus (Zoom, Change Colors, Paste) mark their current value
+/// with the selection fill and no radio circles, as the old app's plain lists did.
+pub fn root_env() -> craft::ui::runtime::env::RootEnv {
+    let mut root = craft::ui::runtime::env::RootEnv::new();
+    root.sizes = app_sizes();
+    root.values.set(craft::ui::text::NumberLook::Inline);
+    root.values.set(craft::ui::text::NumberPrecision::Hundredths);
+    root.values.set(craft::ui::runtime::env::InchSpelling::Mark);
+    root.values.set(craft::ui::menu::ValueMark::Fill);
+    root
+}
+
+/// Light or dark for the Default theme, and a dark library theme for Mirai Theme and Aura Dark.
+pub fn apply_choice(root: craft::ui::runtime::env::RootEnv, dark: bool, theme: ColorTheme) -> craft::ui::runtime::env::RootEnv {
+    use craft::theme::ModeChoice;
+    let mode = if dark || theme != ColorTheme::Default { ModeChoice::Dark } else { ModeChoice::Light };
+    let root = root.mode(mode);
+    let seeded = match theme {
+        ColorTheme::Default => None,
+        ColorTheme::Mirai => library_theme("mirai.presentations", "Mirai Theme", [0x17, 0x11, 0x24], [0xB3, 0x8C, 0xFF]),
+        ColorTheme::AuraDark => library_theme("mirai.aura-dark", "Aura Dark", [0x15, 0x14, 0x1B], [0x61, 0xFF, 0xCA]),
+    };
+    match seeded {
+        Some(def) => root.library_theme(def),
+        None => root,
+    }
+}
+
+fn library_theme(id: &str, name: &str, neutral: [u8; 3], accent: [u8; 3]) -> Option<std::sync::Arc<craft::theme::ThemeDef>> {
+    let base = craft::theme::builtins()
+        .iter()
+        .find(|theme| theme.id.as_str() == craft::theme::SUITE_DEFAULT)
+        .or_else(|| craft::theme::builtins().first())?;
+    let mut theme = base.clone();
+    if let Ok(id) = craft::theme::ThemeId::parse(id) {
+        theme.id = id;
+    }
+    theme.name = name.to_string();
+    theme.variants = craft::theme::Variants::DarkOnly;
+    let neutral = craft::theme::Rgba::rgb(neutral[0], neutral[1], neutral[2]);
+    let accent = craft::theme::Rgba::rgb(accent[0], accent[1], accent[2]);
+    theme.seeds.neutral = neutral;
+    theme.seeds.accent = accent;
+    theme.mode_seeds.dark.neutral = Some(neutral);
+    theme.mode_seeds.dark.accent = Some(accent);
+    Some(std::sync::Arc::new(theme))
 }
 
 #[cfg(test)]
@@ -657,5 +715,12 @@ mod tests {
         assert_eq!(Tokens::for_settings(Brightness::Light, ColorTheme::Mirai).chrome, Tokens::mirai().chrome);
         assert_eq!(Tokens::for_settings(Brightness::Light, ColorTheme::AuraDark).accent, Color32::from_rgb(0x61, 0xFF, 0xCA));
         assert!(contrast(Tokens::aura_dark().accent_text, Tokens::aura_dark().accent) >= 4.5);
+    }
+
+    /// A path or value the size sets reject would make the app fall back to the suite's sizes with only a log line.
+    #[test]
+    fn the_apps_sizes_file_is_accepted() {
+        let sizes = craft::theme::AppSizes::parse(include_bytes!("sizes.json")).expect("sizes.json is valid");
+        assert!(!sizes.is_empty());
     }
 }
