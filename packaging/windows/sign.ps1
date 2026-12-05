@@ -145,7 +145,6 @@ try {
     # self-signed case is accepted.
     $global:LASTEXITCODE = 0
   }
-  }
 }
 finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

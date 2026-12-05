@@ -1241,7 +1241,8 @@ mod slide_consent_tests {
         use egui_kittest::kittest::Queryable;
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = crate::test_harness::app_with(session);
+        let mut h = crate::test_harness::harness(session, crate::Services::default());
+        let app = h.state_mut();
         let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
         let original = context["targets"][0]["original"].as_str().unwrap().to_owned();
         let shape = context["targets"][0]["shape"].as_u64().unwrap() as u32;
@@ -1250,14 +1251,7 @@ mod slide_consent_tests {
             explanation: String::new(),
             deck: None,
         };
-        preview_proposal(&mut app, "Rewrite", context, response).unwrap();
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+        preview_proposal(app, "Rewrite", context, response).unwrap();
         h.run_steps(3);
         h.get_by_label("Apply all").click();
         h.run_steps(3);

@@ -170,7 +170,10 @@ fn presentation_proposal_applies_changes_across_slides() {
 #[test]
 fn a_deck_proposal_card_lists_readable_operations() {
     use egui_kittest::kittest::Queryable;
-    let mut app = app();
+    let mut session = Session::with_new();
+    deckcraft_engine::sample::open_sample(&mut session).unwrap();
+    let mut h = crate::test_harness::harness(session, crate::Services::default());
+    let app = h.state_mut();
     app.run("ui.assistant", json!({"value": true})).unwrap();
     let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
     let response: Response = serde_json::from_value(json!({
@@ -183,14 +186,7 @@ fn a_deck_proposal_card_lists_readable_operations() {
         ]}
     }))
     .unwrap();
-    assistant::preview_proposal(&mut app, "Add a findings slide.", context, response).unwrap();
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    assistant::preview_proposal(app, "Add a findings slide.", context, response).unwrap();
     h.run_steps(3);
     for line in [
         "New Title and Content slide",
