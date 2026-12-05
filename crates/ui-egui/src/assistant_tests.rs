@@ -11,9 +11,13 @@ use serde_json::{Value, json};
 use crate::{SlideApp, assistant};
 
 fn app() -> SlideApp {
-    let mut s = Session::with_new();
-    deckcraft_engine::sample::open_sample(&mut s).unwrap();
-    crate::test_harness::app_with(s)
+    crate::test_harness::app_with(sample_session())
+}
+
+fn sample_session() -> Session {
+    let mut session = Session::with_new();
+    deckcraft_engine::sample::open_sample(&mut session).unwrap();
+    session
 }
 
 /// A snapshot shaped like `assistant.context`, with the given original texts.
@@ -170,9 +174,7 @@ fn presentation_proposal_applies_changes_across_slides() {
 #[test]
 fn a_deck_proposal_card_lists_readable_operations() {
     use egui_kittest::kittest::Queryable;
-    let mut session = Session::with_new();
-    deckcraft_engine::sample::open_sample(&mut session).unwrap();
-    let mut h = crate::test_harness::harness(session, crate::Services::default());
+    let mut h = crate::test_harness::harness(sample_session(), crate::Services::default());
     let app = h.state_mut();
     app.run("ui.assistant", json!({"value": true})).unwrap();
     let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
@@ -199,21 +201,22 @@ fn a_deck_proposal_card_lists_readable_operations() {
 }
 
 /// Harness over the pane, with the instruction field focused and a draft written.
-fn composing_harness(app: SlideApp) -> egui_kittest::Harness<'static, SlideApp> {
-    composing_harness_sized(app, egui::vec2(1100.0, 720.0))
+fn composing_harness() -> egui_kittest::Harness<'static, SlideApp> {
+    composing_harness_sized(egui::vec2(1100.0, 720.0))
 }
 
-fn composing_harness_sized(mut app: SlideApp, size: egui::Vec2) -> egui_kittest::Harness<'static, SlideApp> {
+fn assistant_harness(size: egui::Vec2) -> egui_kittest::Harness<'static, SlideApp> {
+    let mut h =
+        crate::test_harness::harness_with(sample_session(), crate::Services::default(), egui_kittest::Harness::builder().with_size(size), |_| {});
+    let app = h.state_mut();
     app.run("ui.assistant", json!({"value": true})).unwrap();
-    let mut h = egui_kittest::Harness::builder().with_size(size).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
-    h.state_mut().assistant.instruction = "Shorten".into();
+    app.assistant.instruction = "Shorten".into();
     h.run_steps(2);
+    h
+}
+
+fn composing_harness_sized(size: egui::Vec2) -> egui_kittest::Harness<'static, SlideApp> {
+    let mut h = assistant_harness(size);
     h.ctx.memory_mut(|m| m.request_focus(h.state().assistant.input_id.unwrap()));
     h.run_steps(2);
     h
@@ -226,7 +229,7 @@ fn enter(h: &mut egui_kittest::Harness<'static, SlideApp>) {
 
 #[test]
 fn the_first_enter_reviews_the_request_and_adds_no_line() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     enter(&mut h);
     assert!(h.state().assistant.armed.is_some());
     assert_eq!(h.state().assistant.instruction, "Shorten");
@@ -235,7 +238,7 @@ fn the_first_enter_reviews_the_request_and_adds_no_line() {
 
 #[test]
 fn shift_enter_adds_a_line_and_does_not_review() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Enter);
     h.run_steps(2);
     assert!(h.state().assistant.armed.is_none());
@@ -244,7 +247,7 @@ fn shift_enter_adds_a_line_and_does_not_review() {
 
 #[test]
 fn enter_during_ime_composition_is_left_to_the_field() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     h.event(egui::Event::Ime(egui::ImeEvent::Preedit { text: "ni".into(), active_range_chars: None }));
     h.run_steps(1);
     enter(&mut h);
@@ -254,7 +257,7 @@ fn enter_during_ime_composition_is_left_to_the_field() {
 
 #[test]
 fn enter_right_after_an_ime_commit_is_ignored() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     h.event(egui::Event::Ime(egui::ImeEvent::Commit("x".into())));
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
@@ -263,24 +266,14 @@ fn enter_right_after_an_ime_commit_is_ignored() {
 
 #[test]
 fn enter_outside_the_instruction_field_does_nothing() {
-    let mut app = app();
-    app.run("ui.assistant", json!({"value": true})).unwrap();
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
-    h.state_mut().assistant.instruction = "Shorten".into();
-    h.run_steps(2);
+    let mut h = assistant_harness(egui::vec2(1100.0, 720.0));
     enter(&mut h);
     assert!(h.state().assistant.armed.is_none());
 }
 
 #[test]
 fn changing_the_request_after_review_cancels_the_confirmation() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     enter(&mut h);
     assert!(h.state().assistant.armed.is_some());
     h.state_mut().assistant.instruction.push_str(" more");
@@ -291,7 +284,7 @@ fn changing_the_request_after_review_cancels_the_confirmation() {
 
 #[test]
 fn changing_the_model_after_review_cancels_the_confirmation() {
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     enter(&mut h);
     h.state_mut().assistant.model = "sonnet".into();
     h.run_steps(2);
@@ -301,7 +294,7 @@ fn changing_the_model_after_review_cancels_the_confirmation() {
 #[test]
 fn the_send_button_reviews_and_cancel_withdraws_the_review() {
     use egui_kittest::kittest::Queryable;
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     h.get_by_label("Send").click();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_some());
@@ -317,7 +310,7 @@ fn the_send_button_reviews_and_cancel_withdraws_the_review() {
 fn the_review_buttons_stay_reachable_in_a_short_window() {
     use egui_kittest::kittest::Queryable;
     let size = egui::vec2(1100.0, 620.0);
-    let mut h = composing_harness_sized(app(), size);
+    let mut h = composing_harness_sized(size);
     h.get_by_label("Send").click();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_some());
@@ -365,7 +358,7 @@ fn a_corrupt_logo_falls_back_to_no_texture_instead_of_panicking() {
 #[test]
 fn the_assistant_pane_shows_the_logo_with_an_accessible_name() {
     use egui_kittest::kittest::Queryable;
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     h.run_steps(2);
     h.get_by_label("Mirai logo");
 }
@@ -414,7 +407,7 @@ fn moving_the_selection_keeps_a_proposal_applicable() {
 #[test]
 fn toggling_images_cancels_an_armed_request_and_images_need_consent() {
     use egui_kittest::kittest::Queryable;
-    let mut h = composing_harness(app());
+    let mut h = composing_harness();
     // The checkbox is off by default; a request never carries images without it.
     assert!(!h.state().assistant.include_images);
     enter(&mut h);
