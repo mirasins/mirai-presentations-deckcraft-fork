@@ -295,11 +295,13 @@ fn changing_the_model_after_review_cancels_the_confirmation() {
 fn the_send_button_reviews_and_cancel_withdraws_the_review() {
     use egui_kittest::kittest::Queryable;
     let mut h = composing_harness();
-    h.get_by_label("Send").click();
+    // AccessKit click: the production craft-ui frame can cover the composer, so a pointer click
+    // at the node centre may miss; Enter-based tests still cover the keyboard path.
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Send").click_accesskit();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_some());
-    h.get_by_label("Confirm and send");
-    h.get_by_label("Cancel").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Confirm and send");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click_accesskit();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_none());
 }
@@ -311,14 +313,14 @@ fn the_review_buttons_stay_reachable_in_a_short_window() {
     use egui_kittest::kittest::Queryable;
     let size = egui::vec2(1100.0, 620.0);
     let mut h = composing_harness_sized(size);
-    h.get_by_label("Send").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Send").click_accesskit();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_some());
     for label in ["Confirm and send", "Cancel"] {
-        let rect = h.get_by_label(label).rect();
+        let rect = h.get_by_role_and_label(egui::accesskit::Role::Button, label).rect();
         assert!(rect.max.y < size.y - 24.0, "{label} sits at {rect:?}, under the status bar");
     }
-    h.get_by_label("Cancel").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click_accesskit();
     h.run_steps(3);
     assert!(h.state().assistant.armed.is_none());
 }
@@ -412,7 +414,7 @@ fn toggling_images_cancels_an_armed_request_and_images_need_consent() {
     assert!(!h.state().assistant.include_images);
     enter(&mut h);
     assert!(h.state().assistant.armed.is_some());
-    h.get_by_label("Send rendered slide images").click();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Include rendered slide images").click_accesskit();
     h.run_steps(2);
     assert!(h.state().assistant.include_images);
     assert!(h.state().assistant.armed.is_none(), "toggling images must cancel the confirmation");

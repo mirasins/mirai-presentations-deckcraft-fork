@@ -162,17 +162,21 @@ fn collect_timing_offsets(e: &craft_xml::El, offset: u32, out: &mut std::collect
     }
 }
 
+/// OOXML default for a missing `delay` is `0` (start now).
+fn delay_is_immediate(c: &craft_xml::El) -> bool {
+    matches!(c.attr_local("delay").map(str::trim), None | Some("") | Some("0"))
+}
+
 fn defers_start(st: &craft_xml::El) -> bool {
     let is_auto_begin = |c: &craft_xml::El| {
         c.attr_local("evt") == Some("onBegin")
-            && c.attr_local("delay").map(str::trim) == Some("0")
+            && delay_is_immediate(c)
             && c.child(craft_xml::Local("tgtEl")).is_none()
             && c.child(craft_xml::Local("tn")).is_none()
             && c.child(craft_xml::Local("rtn")).is_none()
     };
     let has_on_begin = st.children(craft_xml::Local("cond")).any(is_auto_begin);
-    st.children(craft_xml::Local("cond"))
-        .any(|c| (c.attr_local("evt").is_some() && !is_auto_begin(c)) || (!has_on_begin && c.attr_local("delay").map(str::trim) != Some("0")))
+    st.children(craft_xml::Local("cond")).any(|c| (c.attr_local("evt").is_some() && !is_auto_begin(c)) || (!has_on_begin && !delay_is_immediate(c)))
 }
 
 fn is_main_seq_auto(st: &craft_xml::El, main_seq_id: Option<u32>) -> bool {
@@ -188,7 +192,7 @@ fn is_main_seq_auto(st: &craft_xml::El, main_seq_id: Option<u32>) -> bool {
     };
     let is_main_seq_on_begin = |d: &craft_xml::El| {
         d.attr_local("evt") == Some("onBegin")
-            && d.attr_local("delay").map(str::trim) == Some("0")
+            && delay_is_immediate(d)
             && d.child(craft_xml::Local("tgtEl")).is_none()
             && d.child(craft_xml::Local("rtn")).is_none()
             && d.child(craft_xml::Local("tn")).and_then(|tn| tn.attr_local("val")).and_then(craft_xml::value::to_u32_lossy) == Some(ms_id)
@@ -291,7 +295,7 @@ fn apply_media_timing(timing: &craft_xml::El, shapes: &mut [Shape]) {
         if !deferred
             && cm
                 .path(&[craft_xml::Local("cTn"), craft_xml::Local("stCondLst"), craft_xml::Local("cond")])
-                .is_some_and(|c| c.attr_local("evt").is_none() && c.attr_local("delay").map(str::trim) == Some("0"))
+                .is_some_and(|c| c.attr_local("evt").is_none() && delay_is_immediate(c))
         {
             clip.autoplay = true;
         }
@@ -503,32 +507,37 @@ fn post_import_timing(bytes: &[u8], pres: &mut Presentation) {
     let Some(list) = pres_el.child(craft_xml::Local("sldIdLst")) else {
         return;
     };
-    for (i, s) in list.children(craft_xml::Local("sldId")).take(MAX_SLIDE_ENTRIES).enumerate() {
+    // Lost/missing slides are omitted from `pres.slides`, so do not index by sldIdLst
+    // enumerate position: advance only when a relationship resolves to a readable slide.
+    let mut slide_idx = 0usize;
+    for s in list.children(craft_xml::Local("sldId")).take(MAX_SLIDE_ENTRIES) {
         let Some(target) = s.attr_local("r:id").and_then(|rid| pres_rels.target(rid)).map(str::to_string) else { continue };
         let Ok(Some(sb)) = pkg.read_limited(&target, craft_pptx::MAX_XML_PART as u64) else { continue };
         let Ok(se) = craft_drawingml::xmlx::parse(&sb) else { continue };
-        if need_ole && pres.slides.get(i).is_some_and(|sl| has_unpreviewed_ole_shapes(&sl.shapes)) {
-            apply_ole_vml_previews(&mut pkg, &target, &se, pres, i);
+        if need_ole && pres.slides.get(slide_idx).is_some_and(|sl| has_unpreviewed_ole_shapes(&sl.shapes)) {
+            apply_ole_vml_previews(&mut pkg, &target, &se, pres, slide_idx);
         }
-        let Some(slide_arc) = pres.slides.get_mut(i) else { break };
-        let Some(timing) = se.child(craft_xml::Local("timing")) else { continue };
-        if need_media && has_media_shapes(&slide_arc.shapes) {
-            apply_media_timing(timing, &mut std::sync::Arc::make_mut(slide_arc).shapes);
-        }
-        if need_builds {
-            let mut info = SlideTimingInfo::default();
-            collect_timing_offsets(timing, 0, &mut info.offsets, 0);
-            if let Some(bld_lst) = timing.child(craft_xml::Local("bldLst")) {
-                for b in bld_lst.children(craft_xml::Local("bldP")) {
-                    if b.attr_local("build").unwrap_or("") != "p"
-                        && let Some(spid) = b.attr_local("spid").and_then(craft_xml::value::to_u32_lossy)
-                    {
-                        info.opt_out.insert(spid);
+        let Some(slide_arc) = pres.slides.get_mut(slide_idx) else { break };
+        if let Some(timing) = se.child(craft_xml::Local("timing")) {
+            if need_media && has_media_shapes(&slide_arc.shapes) {
+                apply_media_timing(timing, &mut std::sync::Arc::make_mut(slide_arc).shapes);
+            }
+            if need_builds {
+                let mut info = SlideTimingInfo::default();
+                collect_timing_offsets(timing, 0, &mut info.offsets, 0);
+                if let Some(bld_lst) = timing.child(craft_xml::Local("bldLst")) {
+                    for b in bld_lst.children(craft_xml::Local("bldP")) {
+                        if b.attr_local("build").unwrap_or("") != "p"
+                            && let Some(spid) = b.attr_local("spid").and_then(craft_xml::value::to_u32_lossy)
+                        {
+                            info.opt_out.insert(spid);
+                        }
                     }
                 }
+                fold_slide_paragraph_builds(std::sync::Arc::make_mut(slide_arc), &info);
             }
-            fold_slide_paragraph_builds(std::sync::Arc::make_mut(slide_arc), &info);
         }
+        slide_idx += 1;
     }
 }
 

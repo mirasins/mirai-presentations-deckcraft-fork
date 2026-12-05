@@ -679,46 +679,54 @@ enum Act {
 
 /// The pane body under its header. Opening it never starts a Claude Code process.
 pub fn show(app: &mut SlideApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    let shapes = app.session.active().map(|d| d.selection.shapes.len()).unwrap_or(0);
-    let current = app.session.active().map(|d| (d.uid, d.selection.slide));
-    let armed_current = armed_now(app);
+    // craft-ui may hand a body whose max_rect is far taller than the visible dock (SizeLimits::BOUND
+    // style). Pin layout to the clip so Panel::bottom keeps Confirm/Cancel on screen.
+    let room = ui.clip_rect().intersect(ui.max_rect());
+    if !room.is_positive() {
+        return;
+    }
     let mut action: Option<Act> = None;
-    let state = &mut app.assistant;
-    let busy = state.pending.is_some();
-    ui.spacing_mut().item_spacing.y = 8.0;
-    // The composer claims the bottom first, so on a short window the header, status and history
-    // scroll above it instead of pushing Send, Confirm and Cancel out of reach.
-    egui::Panel::bottom("assistant-composer").frame(egui::Frame::NONE).show(ui, |ui| {
-        composer(ui, state, busy, armed_current.as_ref(), &mut action, &t);
-    });
-    egui::ScrollArea::vertical().id_salt("assistant-history").auto_shrink([false, false]).show(ui, |ui| {
-        brand_header(ui, &t);
-        status_line(ui, state, &t);
-        scope_chooser(ui, state, shapes, &t);
-        if !state.message.is_empty() {
-            notice(ui, &state.message, &t);
-        }
-        if let Some(pending) = &state.pending {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label("Claude Code is working…");
-                if ui.button("Cancel").clicked() {
-                    action = Some(Act::Cancel);
-                }
-            });
-            ui.label(RichText::new(format!("You asked: {}", pending.instruction)).small().color(t.text_dim));
-        }
-        let mut shown = false;
-        if let Some((doc, slide)) = current {
-            for proposal in state.history.iter().filter(|p| p.doc == doc && p.slide == slide) {
-                shown = true;
-                proposal_card(ui, proposal, &t, &mut action);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+        let t = Tokens::get(ui.ctx());
+        let shapes = app.session.active().map(|d| d.selection.shapes.len()).unwrap_or(0);
+        let current = app.session.active().map(|d| (d.uid, d.selection.slide));
+        let armed_current = armed_now(app);
+        let state = &mut app.assistant;
+        let busy = state.pending.is_some();
+        ui.spacing_mut().item_spacing.y = 8.0;
+        // The composer claims the bottom first, so on a short window the header, status and history
+        // scroll above it instead of pushing Send, Confirm and Cancel out of reach.
+        egui::Panel::bottom("assistant-composer").frame(egui::Frame::NONE).show(ui, |ui| {
+            composer(ui, state, busy, armed_current.as_ref(), &mut action, &t);
+        });
+        egui::ScrollArea::vertical().id_salt("assistant-history").auto_shrink([false, false]).show(ui, |ui| {
+            brand_header(ui, &t);
+            status_line(ui, state, &t);
+            scope_chooser(ui, state, shapes, &t);
+            if !state.message.is_empty() {
+                notice(ui, &state.message, &t);
             }
-        }
-        if !shown && !busy {
-            welcome(ui, state, &t);
-        }
+            if let Some(pending) = &state.pending {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Claude Code is working…");
+                    if ui.button("Cancel").clicked() {
+                        action = Some(Act::Cancel);
+                    }
+                });
+                ui.label(RichText::new(format!("You asked: {}", pending.instruction)).small().color(t.text_dim));
+            }
+            let mut shown = false;
+            if let Some((doc, slide)) = current {
+                for proposal in state.history.iter().filter(|p| p.doc == doc && p.slide == slide) {
+                    shown = true;
+                    proposal_card(ui, proposal, &t, &mut action);
+                }
+            }
+            if !shown && !busy {
+                welcome(ui, state, &t);
+            }
+        });
     });
     match action {
         None => {}
@@ -863,7 +871,9 @@ fn composer(ui: &mut Ui, state: &mut State, busy: bool, current: Option<&Armed>,
         *action = Some(if confirmed { Act::Send } else { Act::Arm });
     }
     // Part of the composer, not the scrolling history, so it stays beside Send on a short window.
-    if ui.checkbox(&mut state.include_images, "Send rendered slide images").changed() {
+    // Label must not start with "Send": kittest's get_by_label("Send") would hit this checkbox
+    // (drawn above the Send button) and arm/click tests would silently miss the button.
+    if ui.checkbox(&mut state.include_images, "Include rendered slide images").changed() {
         state.armed = None;
     }
     if state.include_images {

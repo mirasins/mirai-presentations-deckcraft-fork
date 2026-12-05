@@ -113,7 +113,7 @@ The pane can also send Claude Code **rendered pictures of the slides**, through 
 streaming input (the Agent SDK message form: one text block with the JSON context, then one base64
 PNG image block per slide). This is off by default and per request:
 
-- The checkbox **Send rendered slide images** is off until you tick it; the confirmation notice then
+- The checkbox **Include rendered slide images** is off until you tick it; the confirmation notice then
   says the request carries pictures, and ticking or clearing the checkbox cancels an armed request.
 - A slide or selection request sends one picture: the current slide, rendered offscreen (no window
   capture, no focus stealing). A presentation request sends the **first 4 slides**; the rest of the
