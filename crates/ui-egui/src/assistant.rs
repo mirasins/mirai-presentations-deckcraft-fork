@@ -679,46 +679,54 @@ enum Act {
 
 /// The pane body under its header. Opening it never starts a Claude Code process.
 pub fn show(app: &mut SlideApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    let shapes = app.session.active().map(|d| d.selection.shapes.len()).unwrap_or(0);
-    let current = app.session.active().map(|d| (d.uid, d.selection.slide));
-    let armed_current = armed_now(app);
+    // craft-ui may hand a body whose max_rect is far taller than the visible dock (SizeLimits::BOUND
+    // style). Pin layout to the clip so Panel::bottom keeps Confirm/Cancel on screen.
+    let room = ui.clip_rect().intersect(ui.max_rect());
+    if !room.is_positive() {
+        return;
+    }
     let mut action: Option<Act> = None;
-    let state = &mut app.assistant;
-    let busy = state.pending.is_some();
-    ui.spacing_mut().item_spacing.y = 8.0;
-    // The composer claims the bottom first, so on a short window the header, status and history
-    // scroll above it instead of pushing Send, Confirm and Cancel out of reach.
-    egui::Panel::bottom("assistant-composer").frame(egui::Frame::NONE).show(ui, |ui| {
-        composer(ui, state, busy, armed_current.as_ref(), &mut action, &t);
-    });
-    egui::ScrollArea::vertical().id_salt("assistant-history").auto_shrink([false, false]).show(ui, |ui| {
-        brand_header(ui, &t);
-        status_line(ui, state, &t);
-        scope_chooser(ui, state, shapes, &t);
-        if !state.message.is_empty() {
-            notice(ui, &state.message, &t);
-        }
-        if let Some(pending) = &state.pending {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label("Claude Code is working…");
-                if ui.button("Cancel").clicked() {
-                    action = Some(Act::Cancel);
-                }
-            });
-            ui.label(RichText::new(format!("You asked: {}", pending.instruction)).small().color(t.text_dim));
-        }
-        let mut shown = false;
-        if let Some((doc, slide)) = current {
-            for proposal in state.history.iter().filter(|p| p.doc == doc && p.slide == slide) {
-                shown = true;
-                proposal_card(ui, proposal, &t, &mut action);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+        let t = Tokens::get(ui.ctx());
+        let shapes = app.session.active().map(|d| d.selection.shapes.len()).unwrap_or(0);
+        let current = app.session.active().map(|d| (d.uid, d.selection.slide));
+        let armed_current = armed_now(app);
+        let state = &mut app.assistant;
+        let busy = state.pending.is_some();
+        ui.spacing_mut().item_spacing.y = 8.0;
+        // The composer claims the bottom first, so on a short window the header, status and history
+        // scroll above it instead of pushing Send, Confirm and Cancel out of reach.
+        egui::Panel::bottom("assistant-composer").frame(egui::Frame::NONE).show(ui, |ui| {
+            composer(ui, state, busy, armed_current.as_ref(), &mut action, &t);
+        });
+        egui::ScrollArea::vertical().id_salt("assistant-history").auto_shrink([false, false]).show(ui, |ui| {
+            brand_header(ui, &t);
+            status_line(ui, state, &t);
+            scope_chooser(ui, state, shapes, &t);
+            if !state.message.is_empty() {
+                notice(ui, &state.message, &t);
             }
-        }
-        if !shown && !busy {
-            welcome(ui, state, &t);
-        }
+            if let Some(pending) = &state.pending {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Claude Code is working…");
+                    if ui.button("Cancel").clicked() {
+                        action = Some(Act::Cancel);
+                    }
+                });
+                ui.label(RichText::new(format!("You asked: {}", pending.instruction)).small().color(t.text_dim));
+            }
+            let mut shown = false;
+            if let Some((doc, slide)) = current {
+                for proposal in state.history.iter().filter(|p| p.doc == doc && p.slide == slide) {
+                    shown = true;
+                    proposal_card(ui, proposal, &t, &mut action);
+                }
+            }
+            if !shown && !busy {
+                welcome(ui, state, &t);
+            }
+        });
     });
     match action {
         None => {}
@@ -863,7 +871,9 @@ fn composer(ui: &mut Ui, state: &mut State, busy: bool, current: Option<&Armed>,
         *action = Some(if confirmed { Act::Send } else { Act::Arm });
     }
     // Part of the composer, not the scrolling history, so it stays beside Send on a short window.
-    if ui.checkbox(&mut state.include_images, "Send rendered slide images").changed() {
+    // Label must not start with "Send": kittest's get_by_label("Send") would hit this checkbox
+    // (drawn above the Send button) and arm/click tests would silently miss the button.
+    if ui.checkbox(&mut state.include_images, "Include rendered slide images").changed() {
         state.armed = None;
     }
     if state.include_images {
@@ -1085,9 +1095,16 @@ fn accent_text(t: &Tokens) -> Color32 {
 }
 
 /// Review a proposal beside its first target without changing the slide until Apply is pressed.
-pub(crate) fn show_inline(app: &mut SlideApp, ui: &Ui, xf: crate::canvas::Xf, available: egui::Rect, t: &Tokens) {
+pub(crate) fn show_inline(
+    app: &mut SlideApp,
+    ui: &Ui,
+    to_screen: impl Fn(deckcraft_geom::Point) -> egui::Pos2,
+    scale: f32,
+    available: egui::Rect,
+    t: &Tokens,
+) {
     let Some(doc) = app.session.active() else { return };
-    if doc.selection.target != deckcraft_engine::Target::Slides || !xf.scale.is_finite() || xf.scale <= 0.0 {
+    if doc.selection.target != deckcraft_engine::Target::Slides || !scale.is_finite() || scale <= 0.0 {
         return;
     }
     let Some(proposal) =
@@ -1116,7 +1133,7 @@ pub(crate) fn show_inline(app: &mut SlideApp, ui: &Ui, xf: crate::canvas::Xf, av
         deckcraft_geom::Point::new(transform.w, transform.h),
         deckcraft_geom::Point::new(0.0, transform.h),
     ];
-    let points = corners.map(|p| xf.to_screen(affine * p));
+    let points = corners.map(|p| to_screen(affine * p));
     if points.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) || available.width() < 120.0 || available.height() < 80.0 {
         return;
     }
@@ -1209,7 +1226,7 @@ mod slide_consent_tests {
 
     #[test]
     fn document_edit_invalidates_notice_without_selection_change() {
-        let mut app = SlideApp::new(deckcraft_engine::Session::with_new(), crate::Services::default());
+        let mut app = crate::test_harness::app_with(deckcraft_engine::Session::with_new());
         let before = armed_now(&app).unwrap();
         app.session.execute("design.background", &json!({"color":"#123456"})).unwrap();
         let after = armed_now(&app).unwrap();
@@ -1220,7 +1237,7 @@ mod slide_consent_tests {
     fn changing_selection_clears_consent_on_same_slide() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         let ctx = egui::Context::default();
         logic(&mut app, &ctx);
         app.assistant.armed = armed_now(&app);
@@ -1234,7 +1251,8 @@ mod slide_consent_tests {
         use egui_kittest::kittest::Queryable;
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut h = crate::test_harness::harness(session, crate::Services::default());
+        let app = h.state_mut();
         let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
         let original = context["targets"][0]["original"].as_str().unwrap().to_owned();
         let shape = context["targets"][0]["shape"].as_u64().unwrap() as u32;
@@ -1243,14 +1261,7 @@ mod slide_consent_tests {
             explanation: String::new(),
             deck: None,
         };
-        preview_proposal(&mut app, "Rewrite", context, response).unwrap();
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+        preview_proposal(app, "Rewrite", context, response).unwrap();
         h.run_steps(3);
         h.get_by_label("Apply all").click();
         h.run_steps(3);
@@ -1264,7 +1275,7 @@ mod slide_consent_tests {
     fn edited_proposal_applies_to_slide_and_undo_restores_text() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         let context = app.session.execute("assistant.context", &json!({"scope": "slide"})).unwrap();
         let original = context["targets"][0]["original"].as_str().unwrap().to_owned();
         let shape = context["targets"][0]["shape"].as_u64().unwrap() as u32;
@@ -1286,7 +1297,7 @@ mod slide_consent_tests {
     fn changing_slide_clears_consent_and_cancels_pending_without_erasing_history() {
         let mut session = deckcraft_engine::Session::with_new();
         deckcraft_engine::sample::open_sample(&mut session).unwrap();
-        let mut app = SlideApp::new(session, crate::Services::default());
+        let mut app = crate::test_harness::app_with(session);
         app.ui.pane = Some(PANE.into());
         let ctx = egui::Context::default();
         logic(&mut app, &ctx);
@@ -1314,7 +1325,7 @@ mod slide_consent_tests {
     fn app_with_rect() -> (SlideApp, u32) {
         let mut session = deckcraft_engine::Session::with_new();
         let id = session.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 20, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-        (SlideApp::new(session, crate::Services::default()), u32::try_from(id).unwrap())
+        (crate::test_harness::app_with(session), u32::try_from(id).unwrap())
     }
 
     /// A proposal with one fill of geometry entry 0, made from the slide's current snapshots.

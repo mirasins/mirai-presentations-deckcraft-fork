@@ -6,6 +6,10 @@ use std::sync::Arc;
 use deckcraft_geom::Xfrm;
 use deckcraft_model::{MediaClip, ShapeId, ShapeKind, defaults};
 
+fn media_autoplay_on(slide: &deckcraft_model::Slide) -> bool {
+    slide.shapes.iter().any(|s| matches!(&s.kind, ShapeKind::Media(m) if m.autoplay))
+}
+
 fn node(tag: &str, attrs: &str, spid: u32, media: &str, ctn: &str) -> String {
     format!(
         r#"<p:par><p:cTn id="2" fill="hold"><p:childTnLst><p:{tag}{attrs}><p:cMediaNode{media}><p:cTn id="3"{ctn}/><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cMediaNode></p:{tag}></p:childTnLst></p:cTn></p:par>"#
@@ -107,6 +111,59 @@ fn media_autoplay_respects_ancestor_conditions_and_delays() {
         )
     });
     assert!(!delayed_media_cond[0].autoplay, "non-zero media cond delay is not autoplay");
+}
+
+/// A missing middle `sldId` relationship must not shift later timing onto an earlier imported slide.
+#[test]
+fn media_autoplay_follows_surviving_slide_after_missing_middle_rel() {
+    let mut p = defaults::new_presentation(None);
+    let layout = p.slides[0].layout;
+    for _ in 1..4 {
+        let slide = defaults::new_slide(&mut p, layout).expect("slide");
+        p.slides.push(Arc::new(slide));
+    }
+    let video = p.add_media("clip.mp4", "video/mp4", b"video".to_vec()).expect("media");
+    let vid_id = ShapeId(p.alloc_id().expect("id"));
+    Arc::make_mut(&mut p.slides[2]).shapes.push(deckcraft_model::Shape {
+        id: vid_id,
+        name: "LaterAutoplay".into(),
+        xfrm: Some(Xfrm::new(40.0, 40.0, 200.0, 100.0)),
+        kind: ShapeKind::Media(MediaClip { media: video, video: true, autoplay: true, ..Default::default() }),
+        ..Default::default()
+    });
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+
+    let mut z = zip::ZipArchive::new(Cursor::new(&bytes)).expect("zip");
+    let mut entries: Vec<(String, Vec<u8>)> = (0..z.len())
+        .map(|i| {
+            let mut f = z.by_index(i).expect("entry");
+            let mut d = vec![];
+            f.read_to_end(&mut d).expect("read");
+            (f.name().to_string(), d)
+        })
+        .collect();
+    let pres = entries.iter_mut().find(|(n, _)| n == "ppt/presentation.xml").expect("presentation");
+    let xml = String::from_utf8(pres.1.clone()).expect("utf8");
+    let doc = deckcraft_pptx::parse_xml(xml.as_bytes()).expect("xml");
+    let slides = doc.root.child("sldIdLst").expect("slide list");
+    let middle = slides.children_named("sldId").nth(1).expect("middle sldId");
+    let rid = middle.attr("r:id").expect("relationship id");
+    pres.1 = xml.replace(&format!("r:id=\"{rid}\""), &format!("r:id=\"missing-{rid}\"")).into_bytes();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in &entries {
+        out.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).expect("start");
+        out.write_all(data).expect("write");
+    }
+    let damaged = out.finish().expect("finish").into_inner();
+
+    let (q, lost) = deckcraft_pptx::import_checked(&damaged).expect("import");
+    assert_eq!(q.slides.len(), 3, "middle relationship is omitted");
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    // Without the fix, sldIdLst index 2's timing is applied to imported slides[2] (the trailing
+    // blank) or dropped; the surviving media slide is at index 1.
+    assert!(media_autoplay_on(&q.slides[1]), "autoplay stays on the surviving media slide");
+    assert!(!media_autoplay_on(&q.slides[0]), "earlier surviving slide stays without autoplay");
+    assert!(!media_autoplay_on(&q.slides[2]), "later blank slide does not steal autoplay");
 }
 
 #[test]
