@@ -385,7 +385,9 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-12-04 | trivial | Mirai sync: merged upstream 078493b2 as 0.20.0-mirai.1; fork branding, assistant and themes retained; estimates unchanged. |
 | 2026-10-26 | trivial | The engine and UI soaks fail if resident memory grows by more than 256 MiB after warm-up (through `memory-stats`: Linux, Windows and macOS; only Linux runs in CI) |
+| 2026-12-09 | trivial | Mirai sync: merged upstream cb4851ae; fork branding, assistant and themes retained; estimates unchanged. |
 | 2026-11-14 | trivial | Mirai sync: merged upstream b0c77ebd; fork branding, assistant and themes retained; estimates unchanged. |
+| 2026-10-30 | trivial | Chart titles wrap and clip to their reserved area while leaving a positive minimum plot height; line-count checks tolerate font metrics |
 | 2026-11-02 | trivial | Run alternate-language metadata now survives native and PPTX saves; UI and proofing gaps remain; scores unchanged |
 | 2026-11-02 | trivial | PPTX reflection geometry is retained through native and PPTX resaves; no rendering parity claim |
 | 2026-11-02 | trivial | Reused slide geometry and content scale to the destination; picker thumbnails remain the reuse gap |
