@@ -224,8 +224,10 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
             if task_row(ui, Icon::Help, "Credits", "Credits", "The people and models who built DeckCraft and Mirai Presentations.", true) {
                 let _ = app.run("app.about", json!({}));
             }
+            if !app.hide_about_community_link {
+                Link::new(tl!("Join the Mirai community")).url(deckcraft_engine::links::COMMUNITY).show(ui);
+            }
             for (label, url) in [
-                ("Join the Mirai community", deckcraft_engine::links::COMMUNITY),
                 ("Report an issue", deckcraft_engine::links::ISSUES),
                 ("Source on GitHub", deckcraft_engine::links::GITHUB),
                 ("Based on DeckCraft by Storytold", deckcraft_engine::links::UPSTREAM),

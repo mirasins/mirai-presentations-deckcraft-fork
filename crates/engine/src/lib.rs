@@ -219,6 +219,8 @@ pub struct DocState {
     pub selection: Selection,
     pub history: History,
     pub path: Option<String>,
+    /// Directory of a PowerPoint file opened from disk, used only as a picker hint.
+    pub powerpoint_source_directory: Option<std::path::PathBuf>,
     pub revision: u64,
     /// Bumped only when the presentation's content changes (not for selection or slide navigation),
     /// so a writing-assistant proposal is stale when the document changed, not when the user moved.
@@ -227,6 +229,8 @@ pub struct DocState {
     pub interaction: Option<Interaction>,
     pub uid: u64,
     pub title: String,
+    /// The detected format of a retained opened path, for Save's copy suggestion.
+    pub opened_format: Option<cmd::file::OpenedFileFormat>,
     /// Fonts the file's text uses that aren't installed, found when it was opened (empty for new
     /// documents); the app mentions them once.
     pub missing_fonts: Vec<String>,
@@ -266,11 +270,13 @@ impl DocState {
             selection: Selection::default(),
             history: History { limit: 500, ..Default::default() },
             path,
+            powerpoint_source_directory: None,
             revision: 1,
             content_revision: 1,
             interaction: None,
             uid: next_uid(),
             title,
+            opened_format: None,
             missing_fonts: Vec::new(),
             composition: None,
             compare: None,

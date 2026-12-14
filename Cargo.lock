@@ -2619,6 +2619,7 @@ dependencies = [
 name = "deckcraft-pptx"
 version = "0.20.0-mirai.1"
 dependencies = [
+ "craft-audio",
  "craft-cfb",
  "craft-drawingml",
  "craft-opc",
@@ -2664,6 +2665,7 @@ dependencies = [
  "deckcraft-fonts",
  "deckcraft-geom",
  "deckcraft-model",
+ "image",
  "unicode-bidi",
  "unicode-linebreak",
  "unicode-segmentation",
