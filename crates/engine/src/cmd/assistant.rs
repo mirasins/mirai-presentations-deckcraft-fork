@@ -917,12 +917,14 @@ fn run_operation(s: &mut Session, req: &Request, geo: Option<&geometry::Request>
 }
 
 fn run_new_slide(s: &mut Session, m: &Map<String, Value>) -> Result<()> {
+    let blank = m.get("layout").and_then(Value::as_str) == Some("blank");
     let mut params = json!({"layout": m.get("layout")});
-    if let Some(text) = m.get("text").and_then(Value::as_str) {
+    // A blank layout has no title placeholder. Its requested title becomes the text box below.
+    if !blank && let Some(text) = m.get("text").and_then(Value::as_str) {
         params["title"] = json!(text);
     }
     s.execute("slide.new", &params)?;
-    if m.get("layout").and_then(Value::as_str) == Some("blank")
+    if blank
         && let Some(text) = m.get("text").and_then(Value::as_str)
         && !text.is_empty()
     {
