@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "accesskit"
-version = "0.25.1"
+version = "0.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad442f58ee04714aaa0ba0a2768c1ea1935b29507bb22ddece8cbbc76db02932"
+checksum = "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
 dependencies = [
  "uuid",
 ]
@@ -27,9 +27,9 @@ dependencies = [
 
 [[package]]
 name = "accesskit_consumer"
-version = "0.39.1"
+version = "0.39.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a45e2bb300bea6d5f33a82c3e051c3ddc6f41c209750f68a0acbe991a284344"
+checksum = "d3c24cf7f7bebc256ccf27aa3a1e41a3bac8c3ceb8f6a6a61ec987f9f0fca43d"
 dependencies = [
  "accesskit",
  "hashbrown 0.17.1",
@@ -51,9 +51,9 @@ dependencies = [
 
 [[package]]
 name = "accesskit_macos"
-version = "0.27.1"
+version = "0.27.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5701624bf6a11efb6d4c8e922bf44126ed96250e5faa9a7a0468c979635839a4"
+checksum = "1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2422,7 +2422,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deckcraft"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "chrono",
  "cpal",
@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-anim"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
@@ -2455,7 +2455,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-assistant"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-cli"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft",
  "deckcraft-engine",
@@ -2475,14 +2475,14 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-color"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-drawingml",
 ]
 
 [[package]]
 name = "deckcraft-engine"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "chrono",
  "craft-metafile",
@@ -2513,7 +2513,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-fonts"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft",
  "epaint_default_fonts",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-format"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-deckcraft-format",
  "craft-rtf",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-geom"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-drawingml",
  "kurbo 0.13.1",
@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-mcp"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft",
  "craft-mcp-server",
@@ -2558,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-media"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-audio",
  "craft-media",
@@ -2571,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-model"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-drawingml",
  "deckcraft-color",
@@ -2584,7 +2584,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-pdf"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-pdf",
  "deckcraft-fonts",
@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-ppt"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "deckcraft-color",
  "deckcraft-engine",
@@ -2617,7 +2617,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-pptx"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-audio",
  "craft-cfb",
@@ -2638,7 +2638,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-render"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft-metafile",
  "deckcraft-anim",
@@ -2657,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-text"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "chrono",
  "craft",
@@ -2673,7 +2673,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-ui-egui"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "chrono",
  "craft",
@@ -2706,7 +2706,7 @@ dependencies = [
 
 [[package]]
 name = "deckcraft-web"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "craft",
  "deckcraft-engine",
@@ -9823,7 +9823,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.20.0-mirai.5"
+version = "0.20.0-mirai.6"
 dependencies = [
  "serde_json",
 ]
